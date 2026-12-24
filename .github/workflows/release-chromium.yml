@@ -10,7 +10,7 @@ name: Release Chromium
 
 on:
   schedule:
-    - cron: "17 2 * * 4"
+    - cron: "29 2 * * 4"
   workflow_dispatch:
     inputs:
       force:
@@ -38,7 +38,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
         run: |
-          version=$(curl -fsSL "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Android&num=1" | jq -r '.[0].version')
+          # Google also labels early stable (a fraction of a percent of users) as
+          # Stable, so take the version most users are being served right now.
+          version=$(curl -fsSL --retry 5 "https://versionhistory.googleapis.com/v1/chrome/platforms/android/channels/stable/versions/all/releases?filter=endtime=none&page_size=100" \
+            | jq -r '[.releases[] | select(.serving.endTime == null)] | max_by([.fraction // 0, (.version | split(".") | map(tonumber))]) | .version')
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid version format: '$version'"; exit 1
           fi
